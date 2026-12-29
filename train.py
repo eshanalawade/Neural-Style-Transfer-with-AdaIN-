@@ -62,7 +62,7 @@ def main():
 
     print('Number of batches in content dataset: ', len(content_dataloader))
     print('Number of batches in style dataset: ', len(style_dataloader))
-    
+
     # Create the model
     encoder = VGGEncoder(args.vgg).to(device)
     decoder = Decoder().to(device)
@@ -78,10 +78,14 @@ def main():
 
     mse_loss = torch.nn.MSELoss()
     encoder.eval()
-    
+
     for epoch in range(args.epochs):
         progress_bar = tqdm(zip(content_dataloader, style_dataloader),
                             total=min(len(content_dataloader), len(style_dataloader)))
+
+        running_loss = 0
+        running_closs = 0
+        running_sloss = 0
 
         for content_batch, style_batch in progress_bar:
             content_batch = content_batch.to(device)
@@ -90,7 +94,6 @@ def main():
             c_feats = encoder(content_batch)
             s_feats = encoder(style_batch)
 
-            
             # Mix style into content, then create the picture
             t = adaptive_instance_normalization(c_feats[-1], s_feats[-1])
             g = decoder(t)
@@ -108,7 +111,7 @@ def main():
             loss_s = loss_s * args.style_weight
 
             loss = loss_c + loss_s
-            
+
             # Learn from the mistake
             optimizer.zero_grad()
             loss.backward()
@@ -116,6 +119,21 @@ def main():
 
             progress_bar.set_description(
                 f'Loss: {loss.item():.4f}, Content: {loss_c.item():.4f}, Style: {loss_s.item():.4f}')
+
+            running_loss += loss.item()
+            running_closs += loss_c.item()
+            running_sloss += loss_s.item()
+
+        scheduler.step()
+
+        running_loss /= len(content_dataloader)
+        running_closs /= len(content_dataloader)
+        running_sloss /= len(content_dataloader)
+
+        if (epoch + 1) % args.log_interval == 0:
+            tqdm.write(f'Iter {epoch+1}: Loss: {running_loss:.4f}, '
+                       f'Content: {running_closs:.4f}, Style: {running_sloss:.4f}')
+
 
 if __name__ == '__main__':
     main()
