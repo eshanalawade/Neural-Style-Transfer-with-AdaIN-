@@ -108,7 +108,14 @@ def main():
             loss_s = loss_s * args.style_weight
 
             loss = loss_c + loss_s
-            print(loss_c.item(), loss_s.item())
+            
+            # Learn from the mistake
+            optimizer.zero_grad()
+            loss.backward()
+            optimizer.step()
+
+            progress_bar.set_description(
+                f'Loss: {loss.item():.4f}, Content: {loss_c.item():.4f}, Style: {loss_s.item():.4f}')
 
 if __name__ == '__main__':
     main()
