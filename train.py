@@ -47,6 +47,22 @@ def main():
         for key, value in vars(args).items():
             args_file.write(f'{key}: {value}\n')
 
+    # Prepare the images
+    content_transform = get_transform(args.content_size, args.crop, args.final_size)
+    style_transform = get_transform(args.style_size, args.crop, args.final_size)
+
+    content_dataset = ImageFolderDataset(args.content_dir, content_transform)
+    style_dataset = ImageFolderDataset(args.style_dir, style_transform)
+
+    # Group them into batches
+    content_dataloader = DataLoader(content_dataset, batch_size=args.batch_size,
+                                    shuffle=True, pin_memory=True, drop_last=True)
+    style_dataloader = DataLoader(style_dataset, batch_size=args.batch_size,
+                                  shuffle=True, pin_memory=True, drop_last=True)
+
+    print('Number of batches in content dataset: ', len(content_dataloader))
+    print('Number of batches in style dataset: ', len(style_dataloader))
+
 
 if __name__ == '__main__':
     main()
