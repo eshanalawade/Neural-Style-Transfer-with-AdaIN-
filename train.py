@@ -62,6 +62,22 @@ def main():
 
     print('Number of batches in content dataset: ', len(content_dataloader))
     print('Number of batches in style dataset: ', len(style_dataloader))
+    
+    # Create the model
+    encoder = VGGEncoder(args.vgg).to(device)
+    decoder = Decoder().to(device)
+
+    # Optimizer and scheduler
+    optimizer = optim.Adam(decoder.parameters(), lr=args.lr)
+    scheduler = optim.lr_scheduler.LambdaLR(
+        optimizer,
+        lr_lambda=lambda epoch: 1.0 / (1.0 + args.lr_decay * epoch)
+    )
+
+    print('Training...')
+
+    mse_loss = torch.nn.MSELoss()
+    encoder.eval()
 
 
 if __name__ == '__main__':

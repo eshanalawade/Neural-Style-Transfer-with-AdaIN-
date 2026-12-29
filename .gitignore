@@ -3,3 +3,5 @@ style_data/
 __pycache__/
 *.pth
 *.zip
+content_full/
+style_full/
