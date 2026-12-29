@@ -1,70 +1,52 @@
-from pathlib import Path
-
+import argparse
 import torch
-from PIL import Image
 from torch.utils.data import DataLoader
-from torchvision.utils import save_image
+import torch.optim as optim
+from pathlib import Path
+from utils.utils import *
+from utils.models import *
 from tqdm import tqdm
 
-from utils.utils import (ImageFolderDataset, get_transform,
-                         calc_mean_std, adaptive_instance_normalization)
-from utils.models import VGGEncoder, Decoder
 
-Image.MAX_IMAGE_PIXELS = None  # allow very large paintings
+def parse_arguments():
+    parser = argparse.ArgumentParser()
 
-# Settings
-EPOCHS = 5
-BATCH_SIZE = 4
-LR = 1e-4
-STYLE_WEIGHT = 10
+    # Where the files are
+    parser.add_argument('--content_dir', type=str, default='content_data')
+    parser.add_argument('--style_dir', type=str, default='style_data')
+    parser.add_argument('--vgg', type=str, default='vgg_normalised.pth')
+    parser.add_argument('--experiment', type=str, default='experiment1')
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-print("Using:", device)
+    # Image sizes
+    parser.add_argument('--final_size', type=int, default=256)
+    parser.add_argument('--content_size', type=int, default=512)
+    parser.add_argument('--style_size', type=int, default=512)
+    parser.add_argument('--crop', action='store_true', default=True)
 
-# 1. Load images
-transform = get_transform(512, True, 256)
-content = DataLoader(ImageFolderDataset("content_data", transform),
-                     batch_size=BATCH_SIZE, shuffle=True, drop_last=True)
-style = DataLoader(ImageFolderDataset("style_data", transform),
-                   batch_size=BATCH_SIZE, shuffle=True, drop_last=True)
+    # Training settings
+    parser.add_argument('--batch_size', type=int, default=4)
+    parser.add_argument('--lr', type=float, default=1e-4)
+    parser.add_argument('--lr_decay', type=float, default=5e-5)
+    parser.add_argument('--epochs', type=int, default=1)
+    parser.add_argument('--content_weight', type=float, default=1.0)
+    parser.add_argument('--style_weight', type=float, default=10)
+    parser.add_argument('--log_interval', type=int, default=1)
 
-# 2. Create the models
-encoder = VGGEncoder("vgg_normalised.pth").to(device).eval()
-decoder = Decoder().to(device)
-optimizer = torch.optim.Adam(decoder.parameters(), lr=LR)
-mse = torch.nn.MSELoss()
+    return parser.parse_args()
 
-save_dir = Path("experiment")
-save_dir.mkdir(exist_ok=True)
 
-# 3. Train
-for epoch in range(EPOCHS):
-    bar = tqdm(zip(content, style), total=min(len(content), len(style)))
-    for c, s in bar:
-        c, s = c.to(device), s.to(device)
+def main():
+    args = parse_arguments()
 
-        c_feats = encoder(c)
-        s_feats = encoder(s)
-        t = adaptive_instance_normalization(c_feats[-1], s_feats[-1])
-        output = decoder(t)
-        o_feats = encoder(output)
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    save_dir = Path('experiment') / args.experiment
+    save_dir.mkdir(exist_ok=True, parents=True)
 
-        content_loss = mse(o_feats[-1], t)
-        style_loss = 0
-        for o, st in zip(o_feats, s_feats):
-            o_mean, o_std = calc_mean_std(o)
-            s_mean, s_std = calc_mean_std(st)
-            style_loss += mse(o_mean, s_mean) + mse(o_std, s_std)
+    # Save the settings used
+    with open(save_dir / 'args.txt', 'w') as args_file:
+        for key, value in vars(args).items():
+            args_file.write(f'{key}: {value}\n')
 
-        loss = content_loss + STYLE_WEIGHT * style_loss
 
-        optimizer.zero_grad()  # clear old corrections
-        loss.backward()        # find new corrections
-        optimizer.step()       # update the decoder
-
-        bar.set_description(f"Epoch {epoch+1} loss {loss.item():.2f}")
-
-    # 4. Save the model and a sample
-    torch.save(decoder.state_dict(), save_dir / "decoder_final.pth")
-    save_image(torch.cat([c, s, output]), save_dir / "sample.png",
-               nrow=BATCH_SIZE)
+if __name__ == '__main__':
+    main()
