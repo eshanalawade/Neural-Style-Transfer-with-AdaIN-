@@ -78,6 +78,21 @@ def main():
 
     mse_loss = torch.nn.MSELoss()
     encoder.eval()
+    
+    for epoch in range(args.epochs):
+        progress_bar = tqdm(zip(content_dataloader, style_dataloader),
+                            total=min(len(content_dataloader), len(style_dataloader)))
+
+        for content_batch, style_batch in progress_bar:
+            content_batch = content_batch.to(device)
+            style_batch = style_batch.to(device)
+
+            c_feats = encoder(content_batch)
+            s_feats = encoder(style_batch)
+
+            # Temporary check, like the video
+            print(content_batch.shape)
+            print(len(c_feats), c_feats[-1].shape)
 
 
 if __name__ == '__main__':
